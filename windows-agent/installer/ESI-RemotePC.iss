@@ -13,7 +13,7 @@
 
 #define AppName        "ESI Remote PC"
 #define AppPublisher   "ESI Remote PC"
-#define AppVersion     "1.2.1"
+#define AppVersion     "1.2.2"
 #define AppURL         "https://github.com/aliceemoce/ESI-Remote-PC"
 
 ; Must match ProtocolConstants.DefaultHttpsPort. The firewall rule below uses it too.
@@ -49,6 +49,13 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 DisableDirPage=no
+; Upgrades replace files that the running service and the session helper hold open. Letting
+; Inno's Restart Manager try to close them first fails (Restart Manager cannot stop a service
+; or the task-hosted session helper) and aborts the install with "Setup was unable to
+; automatically close all applications", rolling back and leaving the service stopped. Our own
+; ssInstall code stops both cleanly before any file is copied, so Restart Manager is disabled.
+CloseApplications=no
+RestartApplications=no
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
