@@ -146,9 +146,13 @@ public sealed class HandshakeBuilder(
                 ["fileManager"] = current.Files.AllowedRoots.Count > 0,
                 ["appLauncher"] = current.Apps.Count > 0,
                 ["media"] = true,
-                // Remote control needs the interactive session agent, so it is advertised
-                // as unavailable rather than offered and then failing.
-                ["remote"] = sessionAgent.IsConnected,
+                // Remote control is a capability of this agent build, not of the current
+                // moment: whether the interactive session helper is running is reported live
+                // by GET /remote/session. Tying the advertised feature to sessionAgent.IsConnected
+                // made the handshake say remote=false whenever the phone fetched it a second
+                // before the helper logged in, so the app's Screen tab stayed "unavailable"
+                // until the next handshake refresh even though the helper was ready.
+                ["remote"] = true,
                 ["gaming"] = true,
                 ["notifications"] = true,
                 ["remoteAccess"] = false, // deliberately not implemented in v1

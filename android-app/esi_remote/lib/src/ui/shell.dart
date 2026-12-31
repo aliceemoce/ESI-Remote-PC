@@ -369,10 +369,9 @@ class FeatureUnavailable extends StatelessWidget {
           // So it now says what is actually known, and points at the thing that is actually
           // still unknown: this app has not heard from the PC.
           title: '$label is unavailable',
-          body: 'This app has not received the PC\'s list of capabilities yet, so it cannot '
-              'tell whether "$feature" is available. The PC may well have it switched on. '
-              'Re-check the connection below; if the problem persists, update the agent on the '
-              'PC.',
+          body: 'The PC answered that this agent does not offer "$feature". Update the ESI '
+              'Remote PC agent on the PC, or turn the feature on in its settings, then press '
+              'the refresh button in the top bar.',
           accent: EsiPalette.dim,
         ),
       );
@@ -541,6 +540,26 @@ class RequiresPairing extends ConsumerWidget {
           action: FilledButton(
             onPressed: () => context.go('/onboarding'),
             child: const Text('Pair again'),
+          ),
+        ),
+      );
+    }
+    // A screen is only allowed to judge a feature after the handshake has arrived. Before it
+    // does, `supports()` returns false for everything, and gating on that showed "Screen
+    // control is unavailable" on a perfectly working PC while the handshake request was still
+    // in flight (or had failed once on a network switch). Wait, or show the real failure.
+    if (connection.handshake == null) {
+      return Scaffold(
+        body: EsiEmptyState(
+          icon: connection.error != null ? Icons.link_off : Icons.sync,
+          title: connection.error != null ? 'Could not reach ${machine.displayName}' : 'Connecting to ${machine.displayName}',
+          body: connection.error != null
+              ? (connection.errorDetail ?? connection.error!)
+              : 'Reading what this PC can do. The controls appear as soon as it answers.',
+          accent: connection.error != null ? EsiPalette.alarm : EsiPalette.dim,
+          action: FilledButton(
+            onPressed: () => ref.read(connectionProvider.notifier).refresh(),
+            child: const Text('Try again'),
           ),
         ),
       );

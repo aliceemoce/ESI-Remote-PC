@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using Esi.Platform.Native;
 using Microsoft.Extensions.Logging;
@@ -16,19 +17,104 @@ public static class PowerStateProbe
     public static void AttachLogger(ILogger log) => _log = log;
 
     /// <summary>
-    /// Whether hibernation (S4) is available. <c>SetSuspendState(TRUE, …)</c> fails on any
-    /// SKU where hibernate has been disabled, which since Windows 8 is the default on
-    /// many editions and is definitely the case after <c>powercfg /h off</c>.
+    /// Reads the machine's power capabilities through the locale-independent Win32 API. The
+    /// previous implementation grepped <c>powercfg /availablesleepstates</c> for English
+    /// words ("Standby", "Hibernate"), so on a Chinese or any other localized Windows the
+    /// output ("待机 (S3)", "休眠") never matched and the agent reported both as unsupported
+    /// on a machine where S3 plainly works. The returned bytes are SYSTEM_POWER_CAPABILITIES;
+    /// only the fixed leading BOOLEAN fields are read, so the buffer is oversized on purpose
+    /// to stay valid across Windows versions that append fields.
     /// </summary>
-    public static bool SupportsHibernate() => RunPowerCfg("/availablesleepstates")
-        .Any(line => line.Contains("Hibernate", StringComparison.OrdinalIgnoreCase));
+    private static byte[]? ReadPowerCapabilities()
+    {
+        try
+        {
+            var buffer = new byte[256];
+            if (GetPwrCapabilities(buffer))
+                return buffer;
+        }
+        catch (Exception ex)
+        {
+            _log?.LogDebug(ex, "GetPwrCapabilities could not be called");
+        }
+        return null;
+    }
+
+    [DllImport("powrprof.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.U1)]
+    private static extern bool GetPwrCapabilities([Out] byte[] capabilities);
+
+    // Offsets into SYSTEM_POWER_CAPABILITIES (winnt.h): leading fields are BOOLEAN (1 byte).
+    private const int CapSystemS1 = 3;
+    private const int CapSystemS2 = 4;
+    private const int CapSystemS3 = 5;
+    private const int CapSystemS4 = 6;
+    private const int CapHiberFilePresent = 8;
+    private const int CapAoAc = 20;
 
     /// <summary>
-    /// Whether suspend (S3) is available. Modern Standby (S0 low power idle) laptops
-    /// report "Standby (S0 Low Power Idle)" rather than a classic S3, and have no S3 at all.
+    /// Whether hibernation (S4) is available. <c>SetSuspendState(TRUE, …)</c> fails on any
+    /// SKU where hibernate has been disabled, which since Windows 8 is the default on
+    /// many editions and is definitely the case after <c>powercfg /h off</c> (no
+    /// hiberfil.sys). Uses the Win32 capability probe first, falling back to parsing
+    /// <c>powercfg /availablesleepstates</c> in a locale-tolerant way.
     /// </summary>
-    public static bool SupportsSleep() => RunPowerCfg("/availablesleepstates")
-        .Any(line => line.Contains("Standby", StringComparison.OrdinalIgnoreCase));
+    public static bool SupportsHibernate()
+    {
+        var caps = ReadPowerCapabilities();
+        if (caps is not null)
+            return caps[CapSystemS4] != 0 && caps[CapHiberFilePresent] != 0;
+
+        return GetAvailableStates().Any(line => line.Contains("Hibernate", StringComparison.OrdinalIgnoreCase)
+                                             || line.Contains("休眠"));
+    }
+
+    /// <summary>
+    /// Whether suspend (S1/S2/S3) or Modern Standby (S0 low power idle) is available.
+    /// </summary>
+    public static bool SupportsSleep()
+    {
+        var caps = ReadPowerCapabilities();
+        if (caps is not null)
+        {
+            return caps[CapSystemS1] != 0 || caps[CapSystemS2] != 0
+                || caps[CapSystemS3] != 0 || caps[CapAoAc] != 0;
+        }
+
+        return GetAvailableStates().Any(line => line.Contains("Standby", StringComparison.OrdinalIgnoreCase)
+                                             || line.Contains("待机"));
+    }
+
+    /// <summary>
+    /// Lines describing states that are actually available, from
+    /// <c>powercfg /availablesleepstates</c>. Powercfg prints an "available" section first
+    /// and a "not available" section after a second header line ending in ':' (localized
+    /// wording differs), so only the text before that second header is returned.
+    /// </summary>
+    private static IEnumerable<string> GetAvailableStates()
+    {
+        var lines = RunPowerCfg("/availablesleepstates")
+            .Select(l => l.Trim())
+            .Where(l => l.Length > 0)
+            .ToList();
+
+        var inAvailableSection = false;
+        foreach (var line in lines)
+        {
+            var isHeader = line.EndsWith(':') || line.EndsWith('：');
+            if (isHeader)
+            {
+                if (line.Contains("not available", StringComparison.OrdinalIgnoreCase)
+                    || line.Contains("没有以下")
+                    || line.Contains("不可用"))
+                    yield break; // reached the "not available" section
+                inAvailableSection = true;
+                continue;
+            }
+            if (inAvailableSection)
+                yield return line;
+        }
+    }
 
     /// <summary>
     /// Fast Startup ("hiberboot"). If enabled, a Windows <em>restart</em> is actually a
