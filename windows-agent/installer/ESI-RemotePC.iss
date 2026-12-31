@@ -13,7 +13,7 @@
 
 #define AppName        "ESI Remote PC"
 #define AppPublisher   "ESI Remote PC"
-#define AppVersion     "1.2.6"
+#define AppVersion     "1.2.7"
 #define AppURL         "https://github.com/aliceemoce/ESI-Remote-PC"
 
 ; Must match ProtocolConstants.DefaultHttpsPort. The firewall rule below uses it too.

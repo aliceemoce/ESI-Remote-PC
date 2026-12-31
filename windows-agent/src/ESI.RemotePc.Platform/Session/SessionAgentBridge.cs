@@ -919,6 +919,11 @@ public sealed class SessionAgentBridge : ISessionAgentBridge, IAsyncDisposable, 
         if (!TokenBootstrap.TryGetUserToken(sessionId, out var token, out var tokenError))
         {
             _log.LogWarning("No user token for session {Session}: {Error}", sessionId, tokenError);
+            // WTSQueryUserToken refused (the service token did not get SeTcbPrivilege). The
+            // logon task runs the helper as the signed-in user, so ask Task Scheduler to start
+            // it; without this a helper that died mid-session (or was killed by an upgrade)
+            // stayed gone until the next sign-in, and Screen and session actions with it.
+            RequestLogonTask();
             _state = SessionAgentStateValue.NoUserSession;
             return;
         }
@@ -980,6 +985,38 @@ public sealed class SessionAgentBridge : ISessionAgentBridge, IAsyncDisposable, 
                 USERENV.DestroyEnvironmentBlock(environment);
             if (token != IntPtr.Zero)
                 Native.KERNEL32.CloseHandle(token);
+        }
+    }
+
+    /// <summary>
+    /// Asks Task Scheduler to run the helper's logon task now. The task is a logon trigger,
+    /// so starting it from here requires no stored credentials and runs the helper in the
+    /// interactive user's own session, which is where it has to be.
+    /// </summary>
+    private void RequestLogonTask()
+    {
+        try
+        {
+            using var task = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "schtasks.exe",
+                Arguments = "/run /tn \"ESI Remote PC Session Agent\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            });
+            if (task is null)
+                return;
+
+            task.WaitForExit(5000);
+            _log.LogInformation(
+                "Asked Task Scheduler to start the session helper (exit {Code})",
+                task.HasExited ? task.ExitCode : -1);
+        }
+        catch (Exception ex)
+        {
+            _log.LogDebug(ex, "Could not ask Task Scheduler to start the session helper");
         }
     }
 
