@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../protocol/models.dart';
 import '../../protocol/protocol_constants.dart';
@@ -53,6 +54,12 @@ class _AppsScreenState extends ConsumerState<AppsScreen> with SingleTickerProvid
                   child: Row(
                     children: <Widget>[
                       const Expanded(child: Text('Apps', style: EsiType.screenTitle)),
+                      EsiIconAction(
+                        icon: Icons.folder_outlined,
+                        tooltip: 'Files on the PC',
+                        onPressed: () => context.go('/files'),
+                      ),
+                      const SizedBox(width: EsiSpace.xs),
                       EsiIconAction(
                         icon: Icons.refresh,
                         tooltip: 'Reload',

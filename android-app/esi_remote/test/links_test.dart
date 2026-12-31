@@ -19,7 +19,7 @@ void main() {
     expect(
       EsiLinks.androidApkUrl,
       'https://github.com/aliceemoce/ESI-Remote-PC/releases/latest/download/'
-      'ESI-RemotePC-1.2.4.apk',
+      'ESI-RemotePC-1.2.5.apk',
     );
   });
 
@@ -28,6 +28,6 @@ void main() {
   // introducing the phone as "app 1.0.1". One constant, read everywhere, pinned
   // here so the next bump that forgets it fails this suite.
   test('every version string comes from the single esiAppVersion constant', () {
-    expect(esiAppVersion, '1.2.4');
+    expect(esiAppVersion, '1.2.5');
   });
 }

@@ -146,7 +146,7 @@ public sealed class AppService(
         foreach (var app in apps)
         {
             app.Exists = !string.IsNullOrWhiteSpace(app.Path) &&
-                         (app.Path.EndsWith(':') || File.Exists(Environment.ExpandEnvironmentVariables(app.Path)));
+                         (app.Path.EndsWith(':') || File.Exists(InteractiveUserProfile.Expand(app.Path)));
         }
 
         return new AppListResponse { Apps = apps, Categories = categories };
@@ -168,11 +168,11 @@ public sealed class AppService(
             var spec = new AppLaunchSpec
             {
                 Id = app.Id,
-                Path = Environment.ExpandEnvironmentVariables(app.Path),
+                Path = InteractiveUserProfile.Expand(app.Path),
                 Arguments = app.Arguments,
                 WorkingDirectory = string.IsNullOrWhiteSpace(app.WorkingDirectory)
                     ? null
-                    : Environment.ExpandEnvironmentVariables(app.WorkingDirectory),
+                    : InteractiveUserProfile.Expand(app.WorkingDirectory),
                 RunAs = app.RunAs,
             };
 

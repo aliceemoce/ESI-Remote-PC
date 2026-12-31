@@ -1,3 +1,5 @@
+using Esi.Platform.Apps;
+
 namespace Esi.Core;
 
 /// <summary>
@@ -266,7 +268,7 @@ public static class AppCatalog
                 Id = candidate.Id,
                 Name = candidate.Name,
                 Category = candidate.Category,
-                Path = resolved ?? Environment.ExpandEnvironmentVariables(candidate.Paths.FirstOrDefault() ?? string.Empty),
+                Path = resolved ?? InteractiveUserProfile.Expand(candidate.Paths.FirstOrDefault() ?? string.Empty),
                 Arguments = candidate.EffectiveArguments.ToList(),
                 RunAs = "interactiveUser",
                 Enabled = resolved is not null,
@@ -285,7 +287,9 @@ public static class AppCatalog
     {
         foreach (var candidate in candidates)
         {
-            var expanded = Environment.ExpandEnvironmentVariables(candidate);
+            // Against the console user's profile, not the service account's: LocalSystem's
+            // %LOCALAPPDATA% is under systemprofile, where no user application is installed.
+            var expanded = InteractiveUserProfile.Expand(candidate);
 
             // Wildcard support for rolling-release installs (Discord's app-* folders).
             if (expanded.Contains('*', StringComparison.Ordinal))

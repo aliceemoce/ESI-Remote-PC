@@ -10,4 +10,4 @@
 /// Bumped together with pubspec.yaml's `version:` and the Windows side's
 /// Directory.Build.props at release time; test/links_test.dart pins the value so
 /// a release bump that forgets this file fails the suite instead of shipping.
-const String esiAppVersion = '1.2.4';
+const String esiAppVersion = '1.2.5';

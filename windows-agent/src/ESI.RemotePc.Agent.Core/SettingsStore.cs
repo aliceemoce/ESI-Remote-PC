@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Esi.Platform.Apps;
 using Esi.Platform.Files;
 using Esi.Platform.Power;
 using Microsoft.Extensions.FileProviders;
@@ -216,28 +217,30 @@ public sealed class SettingsStore
     /// </summary>
     public static List<SettingsFileRootDto> CreateDefaultFileRoots()
     {
-        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        // The console user's profile, not the service's: the agent runs as LocalSystem, so
+        // GetFolderPath here resolved to systemprofile folders that do not exist for the
+        // person using the PC, leaving the file sandbox with no roots at all.
+        var profile = InteractiveUserProfile.TryGetProfileDirectory();
+        if (string.IsNullOrEmpty(profile))
+            profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (string.IsNullOrEmpty(profile))
             return [];
 
         var roots = new List<SettingsFileRootDto>();
-        var folders = new (Environment.SpecialFolder Folder, string Label)[]
+        var folders = new (string Relative, string Label)[]
         {
-            (Environment.SpecialFolder.Desktop, "Desktop"),
-            (Environment.SpecialFolder.MyDocuments, "Documents"),
-            (Environment.SpecialFolder.UserProfile, "Downloads"),
-            (Environment.SpecialFolder.MyMusic, "Music"),
-            (Environment.SpecialFolder.MyPictures, "Pictures"),
-            (Environment.SpecialFolder.MyVideos, "Videos"),
+            ("Desktop", "Desktop"),
+            ("Documents", "Documents"),
+            ("Downloads", "Downloads"),
+            ("Music", "Music"),
+            ("Pictures", "Pictures"),
+            ("Videos", "Videos"),
         };
 
-        foreach (var (folder, label) in folders)
+        foreach (var (relative, _) in folders)
         {
-            var path = folder == Environment.SpecialFolder.UserProfile
-                ? Path.Combine(profile, "Downloads")
-                : Environment.GetFolderPath(folder);
-
-            if (string.IsNullOrEmpty(path) || !Directory.Exists(path))
+            var path = Path.Combine(profile, relative);
+            if (!Directory.Exists(path))
                 continue;
 
             roots.Add(new SettingsFileRootDto { Path = path, ReadOnly = false });
