@@ -45,10 +45,69 @@ public sealed class PowerActionResponse
     [JsonPropertyName("detail")] public string? Detail { get; set; }
 }
 
+// ---------------------------------------------------------------------------------
+// Scheduled power actions (fork addition: 定时关机 / 定时重启)
+// ---------------------------------------------------------------------------------
+
+public sealed class PowerScheduleCreateRequest
+{
+    /// <summary><c>shutdown</c> or <c>restart</c>.</summary>
+    [JsonPropertyName("kind")] public string Kind { get; set; } = "shutdown";
+
+    /// <summary><c>once</c> (fires at <see cref="At"/>) or <c>daily</c> (fires at hour:minute every day).</summary>
+    [JsonPropertyName("repeat")] public string Repeat { get; set; } = "once";
+
+    /// <summary>For <c>once</c>: the instant to fire, as Unix seconds (UTC).</summary>
+    [JsonPropertyName("at")] public long? At { get; set; }
+
+    /// <summary>For <c>daily</c>: 0-23, in the PC's local time.</summary>
+    [JsonPropertyName("hour")] public int? Hour { get; set; }
+
+    /// <summary>For <c>daily</c>: 0-59, in the PC's local time.</summary>
+    [JsonPropertyName("minute")] public int? Minute { get; set; }
+
+    /// <summary>Seconds of visible countdown on the PC when the schedule fires.</summary>
+    [JsonPropertyName("graceSeconds")] public int GraceSeconds { get; set; } = 60;
+
+    /// <summary>Close applications without asking when the schedule fires.</summary>
+    [JsonPropertyName("force")] public bool Force { get; set; }
+
+    /// <summary>Optional text shown in the shutdown dialog on the PC.</summary>
+    [JsonPropertyName("message")] public string? Message { get; set; }
+}
+
+public sealed class PowerSchedule
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("kind")] public string Kind { get; set; } = "shutdown";
+    [JsonPropertyName("repeat")] public string Repeat { get; set; } = "once";
+    [JsonPropertyName("at")] public long? At { get; set; }
+    [JsonPropertyName("hour")] public int? Hour { get; set; }
+    [JsonPropertyName("minute")] public int? Minute { get; set; }
+    [JsonPropertyName("graceSeconds")] public int GraceSeconds { get; set; }
+    [JsonPropertyName("force")] public bool Force { get; set; }
+    [JsonPropertyName("message")] public string? Message { get; set; }
+    [JsonPropertyName("createdAt")] public long CreatedAt { get; set; }
+    [JsonPropertyName("createdBy")] public string? CreatedBy { get; set; }
+    [JsonPropertyName("nextRunAt")] public long NextRunAt { get; set; }
+    [JsonPropertyName("lastRunAt")] public long? LastRunAt { get; set; }
+}
+
+public sealed class PowerScheduleListResponse
+{
+    [JsonPropertyName("serverTime")] public long ServerTime { get; set; }
+    [JsonPropertyName("schedules")] public List<PowerSchedule> Schedules { get; set; } = [];
+}
+
+public sealed class PowerScheduleCancelResponse
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("cancelled")] public bool Cancelled { get; set; }
+}
+
 public sealed class WakeRequest
 {
-    [JsonPropertyName("macAddress")] public string MacAddress { get; set; } = "";
-    [JsonPropertyName("broadcastAddresses")] public List<string>? BroadcastAddresses { get; set; }
+    [JsonPropertyName("macAddress")] public string MacAddress { get; set; } = "";    [JsonPropertyName("broadcastAddresses")] public List<string>? BroadcastAddresses { get; set; }
     [JsonPropertyName("ports")] public List<int>? Ports { get; set; }
     [JsonPropertyName("repeat")] public int? Repeat { get; set; }
 }

@@ -11,15 +11,15 @@ void main() {
   test('the Windows download row lands on the newest non-prerelease release', () {
     expect(
       EsiLinks.windowsDownloadUrl,
-      'https://github.com/Ekkh1300/ESI-Remote-PC/releases/latest',
+      'https://github.com/aliceemoce/ESI-Remote-PC/releases/latest',
     );
   });
 
   test('the Android APK row names this release\'s asset', () {
     expect(
       EsiLinks.androidApkUrl,
-      'https://github.com/Ekkh1300/ESI-Remote-PC/releases/latest/download/'
-      'ESI-RemotePC-1.1.1.apk',
+      'https://github.com/aliceemoce/ESI-Remote-PC/releases/latest/download/'
+      'ESI-RemotePC-1.2.0.apk',
     );
   });
 
@@ -28,6 +28,6 @@ void main() {
   // introducing the phone as "app 1.0.1". One constant, read everywhere, pinned
   // here so the next bump that forgets it fails this suite.
   test('every version string comes from the single esiAppVersion constant', () {
-    expect(esiAppVersion, '1.1.1');
+    expect(esiAppVersion, '1.2.0');
   });
 }

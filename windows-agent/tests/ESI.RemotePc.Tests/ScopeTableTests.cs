@@ -89,6 +89,10 @@ public sealed class ScopeTableTests
     [InlineData("/api/v1/power/wol/readiness", "GET", DeviceScope.Read)]
     [InlineData("/api/v1/power/wake", "POST", DeviceScope.Control)]
     [InlineData("/api/v1/power/shutdown", "POST", DeviceScope.Control)]
+    // Fork addition: 定时关机 / 定时重启 - reading the list is a read, changing it is control.
+    [InlineData("/api/v1/power/schedules", "GET", DeviceScope.Read)]
+    [InlineData("/api/v1/power/schedules", "POST", DeviceScope.Control)]
+    [InlineData("/api/v1/power/schedules/abc", "DELETE", DeviceScope.Control)]
     [InlineData("/api/v1/apps", "GET", DeviceScope.Read)]
     [InlineData("/api/v1/apps/running", "GET", DeviceScope.Read)]
     [InlineData("/api/v1/apps/launch", "POST", DeviceScope.Control)]

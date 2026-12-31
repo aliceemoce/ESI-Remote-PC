@@ -210,6 +210,26 @@ public sealed class AgentDatabase : IDisposable
         );
 
         CREATE INDEX IF NOT EXISTS ix_request_log_ts ON request_log (ts DESC);
+
+        -- Fork addition: scheduled power actions (定时关机 / 定时重启).
+        CREATE TABLE IF NOT EXISTS power_schedules (
+            id             TEXT    PRIMARY KEY,
+            kind           TEXT    NOT NULL,
+            repeat_mode    TEXT    NOT NULL,
+            at             INTEGER,
+            hour           INTEGER,
+            minute         INTEGER,
+            grace_seconds  INTEGER NOT NULL,
+            force          INTEGER NOT NULL DEFAULT 0,
+            message        TEXT,
+            created_at     INTEGER NOT NULL,
+            created_by     TEXT,
+            next_run_at    INTEGER NOT NULL,
+            last_run_at    INTEGER,
+            enabled        INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_power_schedules_due ON power_schedules(enabled, next_run_at);
         """;
 
     // ---- Small helpers used across the stores -------------------------------------

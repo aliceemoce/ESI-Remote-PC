@@ -1060,6 +1060,76 @@ class PowerActionResult {
   final String? detail;
 }
 
+/// A scheduled shutdown or restart held by the PC agent (fork addition: 定时关机 / 定时重启).
+///
+/// `repeat` is `once` (fires at [at]) or `daily` (fires at [hour]:[minute] in the PC's local
+/// time every day). [nextRunAt] is when the agent will fire it next, Unix seconds.
+class PowerSchedule {
+  const PowerSchedule({
+    required this.id,
+    required this.kind,
+    required this.repeat,
+    required this.at,
+    required this.hour,
+    required this.minute,
+    required this.graceSeconds,
+    required this.force,
+    required this.message,
+    required this.createdAt,
+    required this.createdBy,
+    required this.nextRunAt,
+    required this.lastRunAt,
+  });
+
+  factory PowerSchedule.fromJson(Map<String, dynamic> json) => PowerSchedule(
+        id: asString(json['id']),
+        kind: asString(json['kind'], 'shutdown'),
+        repeat: asString(json['repeat'], 'once'),
+        at: asIntOrNull(json['at']),
+        hour: asIntOrNull(json['hour']),
+        minute: asIntOrNull(json['minute']),
+        graceSeconds: asInt(json['graceSeconds']),
+        force: asBool(json['force']),
+        message: asStringOrNull(json['message']),
+        createdAt: asInt(json['createdAt']),
+        createdBy: asStringOrNull(json['createdBy']),
+        nextRunAt: asInt(json['nextRunAt']),
+        lastRunAt: asIntOrNull(json['lastRunAt']),
+      );
+
+  final String id;
+  final String kind;
+  final String repeat;
+  final int? at;
+  final int? hour;
+  final int? minute;
+  final int graceSeconds;
+  final bool force;
+  final String? message;
+  final int createdAt;
+  final String? createdBy;
+  final int nextRunAt;
+  final int? lastRunAt;
+
+  bool get isDaily => repeat == 'daily';
+  bool get isRestart => kind == 'restart';
+}
+
+class PowerScheduleList {
+  const PowerScheduleList({required this.serverTime, required this.schedules});
+
+  factory PowerScheduleList.fromJson(Map<String, dynamic> json) => PowerScheduleList(
+        serverTime: asInt(json['serverTime'], DateTime.now().millisecondsSinceEpoch ~/ 1000),
+        schedules: <PowerSchedule>[
+          for (final entry in (json['schedules'] is List ? json['schedules'] as List : const <dynamic>[]))
+            if (entry is Map<String, dynamic>) PowerSchedule.fromJson(entry),
+        ],
+      );
+
+  final int serverTime;
+  final List<PowerSchedule> schedules;
+}
+
 class WolDevice {
   const WolDevice({
     required this.name,

@@ -238,6 +238,8 @@ public static class AgentHost
         builder.Services.AddSingleton<PrivilegeHelper>();
         builder.Services.AddSingleton<WakeOnLanSender>();
         builder.Services.AddSingleton<PowerService>();
+        // Fork addition: durable 定时关机 / 定时重启 schedules, ticked by PowerScheduleWorker.
+        builder.Services.AddSingleton<PowerScheduleService>();
         builder.Services.AddSingleton<MediaController>();
         builder.Services.AddSingleton<AppLauncher>();
         builder.Services.AddSingleton<Esi.Platform.Input.InputInjector>();
@@ -298,6 +300,7 @@ public static class AgentHost
 
         // ---- Hosted work ----
         builder.Services.AddHostedService<AgentHostedService>();
+        builder.Services.AddHostedService<PowerScheduleWorker>();
     }
 
     // =============================================================================

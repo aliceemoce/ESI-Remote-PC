@@ -17,12 +17,12 @@ class EsiLinks {
   /// The releases page for the Windows agent. Points at `latest`, which GitHub resolves to
   /// the newest non-prerelease release, notes and checksums included.
   static const String windowsDownloadUrl =
-      'https://github.com/Ekkh1300/ESI-Remote-PC/releases/latest';
+      'https://github.com/aliceemoce/ESI-Remote-PC/releases/latest';
 
   /// The Android APK of the current release. `release/latest/download` serves the newest
   /// release's asset of that exact name without a page hop.
   static const String androidApkUrl =
-      'https://github.com/Ekkh1300/ESI-Remote-PC/releases/latest/download/ESI-RemotePC-1.1.1.apk';
+      'https://github.com/aliceemoce/ESI-Remote-PC/releases/latest/download/ESI-RemotePC-1.2.0.apk';
 
   /// Opens a URL in the phone's browser through the host's `esi_remote/links` channel.
   ///

@@ -649,6 +649,38 @@ public static class Endpoints
 
         api.MapGet("/power/status", ([FromServices] PowerService power) => Results.Ok(power.GetStatus()));
 
+        // ---- Fork addition: scheduled shutdown/restart (定时关机 / 定时重启) -----------------
+        // Literal segments outrank the `/power/{action}` template, so these routes are not
+        // swallowed by it.
+        api.MapGet("/power/schedules", ([FromServices] PowerScheduleService schedules) => Results.Ok(schedules.List()));
+
+        api.MapPost("/power/schedules", (HttpContext context, PowerScheduleCreateRequest request,
+            [FromServices] PowerScheduleService schedules, [FromServices] AuditLog audit) =>
+        {
+            var ctx = RequestContextMiddleware.Get(context);
+            var (schedule, error) = schedules.Create(request, ctx.Device?.Name);
+            if (schedule is null)
+                return BadRequest(error ?? "The schedule could not be created.");
+
+            audit.Record(AuditLog.ActionPowerSchedule, "ok", ctx.Device!.DeviceId, ctx.Device.Name, ctx.RemoteAddressText,
+                $"created {schedule.Kind} ({schedule.Repeat}) next run at {schedule.NextRunAt}");
+
+            return Results.Ok(schedule);
+        });
+
+        api.MapDelete("/power/schedules/{id}", (HttpContext context, string id,
+            [FromServices] PowerScheduleService schedules, [FromServices] AuditLog audit) =>
+        {
+            var ctx = RequestContextMiddleware.Get(context);
+            if (!schedules.Cancel(id))
+                return NotFound("No such schedule. It may have already fired or been cancelled.");
+
+            audit.Record(AuditLog.ActionPowerSchedule, "ok", ctx.Device!.DeviceId, ctx.Device.Name, ctx.RemoteAddressText,
+                $"cancelled {id}");
+
+            return Results.Ok(new PowerScheduleCancelResponse { Id = id, Cancelled = true });
+        });
+
         api.MapPost("/power/{action}", async (HttpContext context, string action, PowerActionRequest? request,
             [FromServices] PowerService power, [FromServices] AuditLog audit, [FromServices] NotificationEngine notifications) =>
         {

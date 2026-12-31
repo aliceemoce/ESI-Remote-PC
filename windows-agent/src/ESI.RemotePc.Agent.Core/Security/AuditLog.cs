@@ -33,6 +33,7 @@ public sealed class AuditLog(ILogger<AuditLog> log, AgentDatabase database)
     public const string ActionNetworkRejected = "network.rejected";
     public const string ActionRateLimited = "rate.limited";
     public const string ActionPowerAction = "power.action";
+    public const string ActionPowerSchedule = "power.schedule";
     public const string ActionDeviceRevoked = "device.revoked";
     public const string ActionDeviceRotated = "device.rotated";
     public const string ActionSettingsChanged = "settings.changed";

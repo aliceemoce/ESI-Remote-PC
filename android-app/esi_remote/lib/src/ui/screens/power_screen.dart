@@ -8,6 +8,7 @@ import '../../protocol/models.dart';
 import '../../state/connection.dart';
 import '../../state/discovery.dart';
 import '../../state/metrics.dart';
+import '../../state/schedules.dart';
 import '../format.dart';
 import '../shell.dart';
 import '../theme.dart';
@@ -43,6 +44,11 @@ class PowerScreen extends ConsumerWidget {
                 const Padding(
                   padding: EdgeInsets.symmetric(horizontal: EsiSpace.lg),
                   child: _PowerStatusPanel(),
+                ),
+                const SizedBox(height: EsiSpace.md),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: EsiSpace.lg),
+                  child: _SchedulePanel(),
                 ),
                 const SizedBox(height: EsiSpace.md),
                 Padding(
@@ -459,3 +465,377 @@ final List<_ActionGroupSpec> _actionGroups = <_ActionGroupSpec>[
     powerActionCatalogue[6],
   ]),
 ];
+
+String _pad2(int value) => value.toString().padLeft(2, '0');
+
+String _describeSchedule(PowerSchedule s) {
+  final what = s.isRestart ? 'Restart' : 'Shutdown';
+  if (s.isDaily) {
+    return '$what every day at ${_pad2(s.hour ?? 0)}:${_pad2(s.minute ?? 0)}';
+  }
+  final at = s.at;
+  if (at == null) return '$what once';
+  final t = DateTime.fromMillisecondsSinceEpoch(at * 1000);
+  return '$what once at ${t.year}-${_pad2(t.month)}-${_pad2(t.day)} '
+      '${_pad2(t.hour)}:${_pad2(t.minute)}';
+}
+
+/// Scheduled shutdown / restart (fork addition: 定时关机 / 定时重启).
+///
+/// The schedules are stored and timed by the PC agent, not the phone: a timer that lived on
+/// the phone would stop the moment the app was swiped away.
+class _SchedulePanel extends ConsumerStatefulWidget {
+  const _SchedulePanel();
+
+  @override
+  ConsumerState<_SchedulePanel> createState() => _SchedulePanelState();
+}
+
+class _SchedulePanelState extends ConsumerState<_SchedulePanel> {
+  bool _busy = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final slice = ref.watch(powerSchedulesProvider);
+    final schedules = slice.value?.schedules ?? const <PowerSchedule>[];
+
+    return EsiPanel(
+      title: 'Scheduled power',
+      subtitle: 'Timed shutdown or restart, run by the PC agent itself.',
+      severity: schedules.isEmpty ? Severity.unknown : Severity.elevated,
+      trailing: EsiIconAction(
+        icon: Icons.refresh,
+        tooltip: 'Reload schedules',
+        onPressed: _busy ? null : () => ref.read(powerSchedulesProvider.notifier).refresh(),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Text(
+            'Schedules live on the PC, so they fire even when the phone is off or on another '
+            'network. A one-off schedule is removed after it runs; a daily schedule repeats '
+            'at the same PC-local time every day.',
+            style: EsiType.body.copyWith(color: EsiPalette.dim, fontSize: 12.5),
+          ),
+          const SizedBox(height: EsiSpace.md),
+          if (slice.error != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: EsiSpace.sm),
+              child: Text(
+                slice.error!,
+                style: EsiType.body.copyWith(color: EsiPalette.alarm, fontSize: 12.5),
+              ),
+            ),
+          if (slice.loading && slice.value == null)
+            const EsiLoading(height: 72)
+          else if (schedules.isEmpty)
+            Text(
+              'Nothing scheduled.',
+              style: EsiType.body.copyWith(color: EsiPalette.faint, fontSize: 12.5),
+            )
+          else
+            for (final schedule in schedules)
+              _ScheduleRow(
+                schedule: schedule,
+                onCancel: _busy ? null : () => _cancel(schedule),
+              ),
+          const SizedBox(height: EsiSpace.md),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _busy ? null : () => _add('shutdown'),
+                  icon: const Icon(Icons.power_settings_new, size: 17),
+                  label: const Text('Schedule shutdown'),
+                ),
+              ),
+              const SizedBox(width: EsiSpace.sm),
+              EsiIconAction(
+                icon: Icons.restart_alt,
+                tooltip: 'Schedule restart',
+                onPressed: _busy ? null : () => _add('restart'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _add(String kind) async {
+    final draft = await showDialog<_ScheduleDraft>(
+      context: context,
+      builder: (context) => _ScheduleDialog(kind: kind),
+    );
+    if (draft == null || !mounted) return;
+    setState(() => _busy = true);
+    final outcome = await ref.read(powerSchedulesProvider.notifier).create(
+          kind: kind,
+          repeat: draft.repeat,
+          at: draft.at,
+          hour: draft.hour,
+          minute: draft.minute,
+          graceSeconds: 60,
+          force: draft.force,
+        );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    showOutcome(context, outcome);
+  }
+
+  Future<void> _cancel(PowerSchedule schedule) async {
+    final ok = await EsiConfirmDialog.show(
+      context,
+      title: 'Cancel schedule',
+      body: '${_describeSchedule(schedule)} will no longer run on the PC. '
+          'Nothing is shut down now.',
+      confirmLabel: 'Cancel schedule',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _busy = true);
+    final outcome = await ref.read(powerSchedulesProvider.notifier).cancel(schedule.id);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    showOutcome(context, outcome);
+  }
+}
+
+class _ScheduleRow extends StatelessWidget {
+  const _ScheduleRow({required this.schedule, required this.onCancel});
+
+  final PowerSchedule schedule;
+  final VoidCallback? onCancel;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: EsiSpace.sm),
+        child: EsiSurface(
+          padding: const EdgeInsets.fromLTRB(
+            EsiSpace.md,
+            EsiSpace.sm,
+            EsiSpace.xs,
+            EsiSpace.sm,
+          ),
+          border: EsiPalette.edge,
+          child: Row(
+            children: <Widget>[
+              Icon(
+                schedule.isRestart ? Icons.restart_alt : Icons.power_settings_new,
+                size: 16,
+                color: EsiPalette.flare,
+              ),
+              const SizedBox(width: EsiSpace.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      _describeSchedule(schedule),
+                      style: EsiType.body.copyWith(fontSize: 12.5),
+                    ),
+                    Text(
+                      'next ${formatRelative(schedule.nextRunAt)}'
+                      '${schedule.force ? ' · force close apps' : ''}',
+                      style: EsiType.mono.copyWith(color: EsiPalette.dim, fontSize: 11),
+                    ),
+                  ],
+                ),
+              ),
+              EsiIconAction(
+                icon: Icons.close,
+                tooltip: 'Cancel this schedule',
+                onPressed: onCancel,
+                size: 32,
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+class _ScheduleDraft {
+  const _ScheduleDraft({
+    required this.repeat,
+    this.at,
+    this.hour,
+    this.minute,
+    this.force = false,
+  });
+
+  final String repeat;
+  final int? at;
+  final int? hour;
+  final int? minute;
+  final bool force;
+}
+
+class _ScheduleDialog extends StatefulWidget {
+  const _ScheduleDialog({required this.kind});
+
+  final String kind;
+
+  @override
+  State<_ScheduleDialog> createState() => _ScheduleDialogState();
+}
+
+class _ScheduleDialogState extends State<_ScheduleDialog> {
+  bool _daily = false;
+  late DateTime _date;
+  late TimeOfDay _time;
+  bool _force = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    _date = DateTime(now.year, now.month, now.day);
+    _time = TimeOfDay(hour: (now.hour + 1) % 24, minute: now.minute);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isRestart = widget.kind == 'restart';
+    final what = isRestart ? 'restart' : 'shut down';
+    return AlertDialog(
+      title: Text(isRestart ? 'Schedule restart' : 'Schedule shutdown'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Wrap(
+              spacing: EsiSpace.sm,
+              children: <Widget>[
+                ChoiceChip(
+                  label: const Text('Once'),
+                  selected: !_daily,
+                  onSelected: (_) => setState(() {
+                    _daily = false;
+                    _error = null;
+                  }),
+                ),
+                ChoiceChip(
+                  label: const Text('Every day'),
+                  selected: _daily,
+                  onSelected: (_) => setState(() {
+                    _daily = true;
+                    _error = null;
+                  }),
+                ),
+              ],
+            ),
+            const SizedBox(height: EsiSpace.md),
+            Wrap(
+              spacing: EsiSpace.sm,
+              runSpacing: EsiSpace.sm,
+              children: <Widget>[
+                if (!_daily)
+                  OutlinedButton.icon(
+                    onPressed: _pickDate,
+                    icon: const Icon(Icons.event, size: 16),
+                    label: Text(
+                      '${_date.year}-${_pad2(_date.month)}-${_pad2(_date.day)}',
+                    ),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: _pickTime,
+                  icon: const Icon(Icons.schedule, size: 16),
+                  label: Text('${_pad2(_time.hour)}:${_pad2(_time.minute)}'),
+                ),
+              ],
+            ),
+            const SizedBox(height: EsiSpace.sm),
+            Text(
+              _daily
+                  ? 'The PC will $what at this time every day, in the PC\'s own local time.'
+                  : 'The PC will $what once at this moment, in the PC\'s own local time. '
+                      'Pick a time in the future.',
+              style: EsiType.body.copyWith(color: EsiPalette.dim, fontSize: 12),
+            ),
+            const SizedBox(height: EsiSpace.sm),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Force close apps'),
+              subtitle: const Text('Do not let open apps block the shutdown'),
+              value: _force,
+              onChanged: (value) => setState(() => _force = value),
+            ),
+            if (_error != null) ...<Widget>[
+              const SizedBox(height: EsiSpace.sm),
+              Text(
+                _error!,
+                style: EsiType.body.copyWith(color: EsiPalette.alarm, fontSize: 12),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(onPressed: _submit, child: const Text('Schedule')),
+      ],
+    );
+  }
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date.isBefore(today) ? today : _date,
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 366)),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _date = picked;
+        _error = null;
+      });
+    }
+  }
+
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(context: context, initialTime: _time);
+    if (picked != null && mounted) {
+      setState(() {
+        _time = picked;
+        _error = null;
+      });
+    }
+  }
+
+  void _submit() {
+    if (_daily) {
+      Navigator.of(context).pop(_ScheduleDraft(
+        repeat: 'daily',
+        hour: _time.hour,
+        minute: _time.minute,
+        force: _force,
+      ));
+      return;
+    }
+    final when = DateTime(
+      _date.year,
+      _date.month,
+      _date.day,
+      _time.hour,
+      _time.minute,
+    );
+    if (!when.isAfter(DateTime.now())) {
+      setState(() => _error = 'Pick a time in the future.');
+      return;
+    }
+    Navigator.of(context).pop(_ScheduleDraft(
+      repeat: 'once',
+      at: when.millisecondsSinceEpoch ~/ 1000,
+      force: _force,
+    ));
+  }
+}
