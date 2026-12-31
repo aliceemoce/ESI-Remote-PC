@@ -1,6 +1,7 @@
 using Esi.Core;
 using Esi.Core.Storage;
 using Esi.Platform.Power;
+using Esi.Protocol;
 using Esi.Service;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
