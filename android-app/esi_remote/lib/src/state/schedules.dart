@@ -48,9 +48,9 @@ class PowerSchedulesNotifier extends Notifier<AsyncSlice<PowerScheduleList>> {
         'repeat': repeat,
         'graceSeconds': graceSeconds,
         'force': force,
-        if (at != null) 'at': at,
-        if (hour != null) 'hour': hour,
-        if (minute != null) 'minute': minute,
+        'at': ?at,
+        'hour': ?hour,
+        'minute': ?minute,
         if (message != null && message.isNotEmpty) 'message': message,
       });
       await refresh();
