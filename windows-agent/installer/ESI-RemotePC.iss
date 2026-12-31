@@ -13,7 +13,7 @@
 
 #define AppName        "ESI Remote PC"
 #define AppPublisher   "ESI Remote PC"
-#define AppVersion     "1.2.5"
+#define AppVersion     "1.2.6"
 #define AppURL         "https://github.com/aliceemoce/ESI-Remote-PC"
 
 ; Must match ProtocolConstants.DefaultHttpsPort. The firewall rule below uses it too.
@@ -334,6 +334,22 @@ begin
   end;
 end;
 
+{ Whether a process with this image name is still running.
+  <para>
+  Judged by tasklist's output filtered through find, because Inno's Exec cannot capture
+  stdout: the exit code of `find` is the answer. Locale-independent, since it looks for
+  the executable name rather than parsing "no tasks" text.
+  </para> }
+function ProcessAlive(const ExeName: String): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('{cmd}'),
+       '/c tasklist /FI "IMAGENAME eq ' + ExeName + '" /NH | find /i "' + ExeName + '" > nul',
+       '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Result := ResultCode = 0;
+end;
+
 { Stops the agent service, and waits until it has actually gone.
   <para>
   This is needed on both the install and the uninstall path, and on the uninstall path it is
@@ -347,13 +363,16 @@ end;
   disk.
   </para>
   <para>
-  Waiting is done by asking the agent's own port rather than by parsing `sc query`, because
-  Inno's Pascal Script here offers no way to read a command's output. The port answering is
-  the more meaningful signal anyway: it is the question a user is actually asking.
+  Waiting is on the process, not on its listening port. Kestrel stops answering before the
+  process has exited, so the port-only wait started the file copy while the service still
+  held clrjit.dll: the upgrade failed with exit code 5 ("MoveFile failed; code 183") and
+  rolled the whole install back, leaving the machine on the old build and the service
+  stopped. tasklist is the authority on whether the handle can still be open.
   </para> }
 procedure StopAgentService;
 var
   AttemptsLeft: Integer;
+  ResultCode: Integer;
 begin
   if not ServiceIsRegistered('ESIRemotePcAgent') then
     Exit;
@@ -361,14 +380,27 @@ begin
   ScExitCode('stop ESIRemotePcAgent');
 
   AttemptsLeft := 60;
-  while AgentIsServing and (AttemptsLeft > 0) do
+  while ProcessAlive('ESI.RemotePc.Agent.Service.exe') and (AttemptsLeft > 0) do
   begin
     Sleep(500);
     AttemptsLeft := AttemptsLeft - 1;
   end;
 
+  if ProcessAlive('ESI.RemotePc.Agent.Service.exe') then
+  begin
+    Log('WARNING: the agent process was still alive 30 s after stop; killing it.');
+    Exec(ExpandConstant('{cmd}'), '/c taskkill /f /im ESI.RemotePc.Agent.Service.exe',
+         '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    AttemptsLeft := 20;
+    while ProcessAlive('ESI.RemotePc.Agent.Service.exe') and (AttemptsLeft > 0) do
+    begin
+      Sleep(250);
+      AttemptsLeft := AttemptsLeft - 1;
+    end;
+  end;
+
   if AgentIsServing then
-    Log('WARNING: the agent was still answering on its port 30 s after being stopped.');
+    Log('WARNING: the agent was still answering on its port after being stopped.');
 end;
 
 { Stops the session helper, so its executable and DLLs are not locked.
@@ -405,14 +437,17 @@ begin
   Exec(ExpandConstant('{cmd}'), '/c taskkill /f /im ESI.RemotePc.Session.exe',
        '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 
-  { taskkill is asynchronous too, so give the handles a moment to be released before the
-    installer starts overwriting the files. }
-  AttemptsLeft := 20;
-  while AttemptsLeft > 0 do
+  { taskkill is asynchronous too, so wait until the process is really gone: its handles
+    on ESI.RemotePc.Session.exe and the shared runtime DLLs are what would fail the copy. }
+  AttemptsLeft := 40;
+  while ProcessAlive('ESI.RemotePc.Session.exe') and (AttemptsLeft > 0) do
   begin
     Sleep(250);
     AttemptsLeft := AttemptsLeft - 1;
   end;
+
+  if ProcessAlive('ESI.RemotePc.Session.exe') then
+    Log('WARNING: the session helper was still running 10 s after taskkill.');
 end;
 
 { Registers the session agent's logon task, and starts it.

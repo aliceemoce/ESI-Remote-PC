@@ -77,6 +77,14 @@ public static class AgentHost
                 await RunInteractiveAsync(app, agentOptions).ConfigureAwait(false);
             }
         }
+        catch (OperationCanceledException) when (isService)
+        {
+            // The SCM cancels its stop token when the service is asked to stop; the host
+            // surfaces that as OperationCanceledException out of RunAsync. It is an ordinary
+            // shutdown, not a fault, and letting it escape made every `sc stop`, upgrade and
+            // uninstall record an unhandled-exception crash in the Application log.
+            Log.Information("ESI Remote PC agent service stopped");
+        }
         catch (Exception ex)
         {
             Log.Fatal(ex, "The agent terminated unexpectedly");
@@ -123,6 +131,19 @@ public static class AgentHost
 
         builder.Configuration.GetSection(AgentOptions.SectionName).Bind(agentOptions);
         ApplyCommandLineOverrides(agentOptions, args);
+
+        // The service registration created by the installer passes no --session-agent, so the
+        // bridge had no path and could never relaunch the per-user helper: after an upgrade
+        // killed it (or it crashed), Screen and other session actions stayed unavailable
+        // until the next sign-in, because only the logon task starts it. Default to the
+        // copy beside the service, which is also where the logon task points.
+        if (string.IsNullOrWhiteSpace(agentOptions.SessionAgentPath))
+        {
+            var beside = Path.Combine(AppContext.BaseDirectory, "ESI.RemotePc.Session.exe");
+            if (File.Exists(beside))
+                agentOptions.SessionAgentPath = beside;
+        }
+
         builder.Services.AddSingleton(agentOptions);
 
         return builder;
