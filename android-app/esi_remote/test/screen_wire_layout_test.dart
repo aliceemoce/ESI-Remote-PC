@@ -21,8 +21,17 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   // The encoder probe writes here. Forward slashes: Dart's File accepts them, and it keeps the
   // backslashes out of the string so the analyzer has nothing to complain about.
-  const fixturePath = 'E:/on off pc/_wire/frame.bin';
+  //
+  // Fork note: the original hard-coded one developer's local path, so CI could never pass.
+  // ESI_SCREEN_FRAME lets any machine point at its own captured frame; when no frame is
+  // present the three tests are skipped with the reason rather than failing the whole suite.
+  const defaultFixturePath = 'E:/on off pc/_wire/frame.bin';
+  final fixturePath = Platform.environment['ESI_SCREEN_FRAME'] ?? defaultFixturePath;
   final fixture = File(fixturePath);
+  final skipReason = fixture.existsSync()
+      ? null
+      : 'No encoder-probe frame at $fixturePath; set ESI_SCREEN_FRAME to a frame captured '
+          'from the real agent to run these tests.';
 
   test('the Dart parser reads the same tiles the C# encoder wrote', () {
     expect(
@@ -81,7 +90,7 @@ void main() {
           reason: 'tile ${tile.col},${tile.row} does not end with the JPEG end-of-image marker '
               '0xFFD9 - the slice is short');
     }
-  });
+  }, skip: skipReason);
 
   test('the descriptor table is walked to exactly the end of the buffer', () {
     // This is the test that found D46. The frame is header + ALL descriptors + ALL payloads,
@@ -113,7 +122,7 @@ void main() {
     expect(payloadOffset, bytes.length,
         reason: 'the walk ended at $payloadOffset but the frame is ${bytes.length} bytes, so the '
             'descriptor layout does not match what the server wrote');
-  });
+  }, skip: skipReason);
 
   test('the first tile does not begin with another tile descriptor', () {
     // The exact shape of D46, kept as its own test because it is the one that describes the bug
@@ -131,5 +140,5 @@ void main() {
     // one because its offset had already drifted into the JPEG data.
     final seen = tiles.map((t) => '${t.col},${t.row}').toSet();
     expect(seen.length, tiles.length, reason: 'two tiles claim the same grid cell');
-  });
+  }, skip: skipReason);
 }

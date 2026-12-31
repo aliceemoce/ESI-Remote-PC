@@ -1,0 +1,42 @@
+name: Refresh golden screenshots
+
+# Re-renders test/ui/goldens/*.png on the same runner the CI screenshots test runs on.
+#
+# Fork addition. The goldens were captured on the upstream author's machine, and font
+# rasterisation differs just enough on ubuntu-latest that every screen missed by ~1.8%, so
+# `flutter test` failed on all six. Run this workflow by hand, download the `goldens`
+# artifact and commit its PNGs over android-app/esi_remote/test/ui/goldens/.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  goldens:
+    name: Re-render the screenshots
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.5
+          channel: stable
+          cache: true
+
+      - name: Dependencies
+        run: flutter pub get
+        working-directory: android-app/esi_remote
+
+      - name: Update the goldens
+        run: flutter test --no-pub --update-goldens test/ui/app_screenshots_test.dart
+        working-directory: android-app/esi_remote
+
+      - name: Upload the goldens
+        uses: actions/upload-artifact@v4
+        with:
+          name: goldens
+          path: android-app/esi_remote/test/ui/goldens/*.png
+          if-no-files-found: error
