@@ -597,6 +597,12 @@ const RemoteSessionStatus unknownRemoteStatus = RemoteSessionStatus(
 );
 
 final remoteStatusProvider = FutureProvider<RemoteSessionStatus>((ref) async {
+  // The session helper is a separate process that can drop and reconnect on its own, for
+  // example while the agent service is restarted during an upgrade. A status read once and
+  // cached stayed on "session helper not available" long after the helper had come back,
+  // leaving Screen disabled until the app was restarted. Re-read whenever the connection is
+  // refreshed or the live socket changes state.
+  ref.watch(connectionProvider.select((c) => (c.connectedAt, c.socketState)));
   final api = ref.read(apiProvider);
   if (api == null) return unknownRemoteStatus;
   final slice = await runSlice(() async {

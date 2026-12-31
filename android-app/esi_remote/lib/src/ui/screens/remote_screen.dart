@@ -41,15 +41,27 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
   bool _inputEnabled = true;
   bool _showKeyboard = false;
   StreamSubscription<Uint8List>? _frames;
+  Timer? _statusRetry;
 
   @override
   void initState() {
     super.initState();
     _frames = ref.read(webSocketProvider)?.binary.listen(_onFrame);
+    // While the session helper is missing, look again every few seconds so the Screen tab
+    // recovers by itself when the helper reconnects, instead of staying disabled until the
+    // app is restarted.
+    _statusRetry = Timer.periodic(const Duration(seconds: 8), (_) {
+      if (!mounted) return;
+      final status = ref.read(remoteStatusProvider).value;
+      if (status == null || !status.available) {
+        ref.invalidate(remoteStatusProvider);
+      }
+    });
   }
 
   @override
   void dispose() {
+    _statusRetry?.cancel();
     _frames?.cancel();
     _surface.dispose();
     super.dispose();
